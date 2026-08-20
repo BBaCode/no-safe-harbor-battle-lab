@@ -1,0 +1,140 @@
+# No Safe Harbor Battle Lab
+
+A lightweight, local-first workbench for rapidly authoring and paper-prototyping deterministic deckbuilder encounters. It is deliberately one encounter at a time: no campaign, map, rewards, accounts, or production-game machinery.
+
+## Quick start
+
+Requires Node.js 20.19+ (Node 22 LTS recommended).
+
+```bash
+npm install
+npm run db:setup
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). With no Turso environment variables, the SQLite database lives at `data/battle-lab.db`. Normal startup and `db:seed` never overwrite existing records; seed uses insert-if-missing behavior.
+
+For a production-mode local run:
+
+```bash
+npm run build
+npm start
+```
+
+## Product surfaces
+
+- **Setup:** choose a ship, edit current/maximum HP, compose a deck with quantity steppers, select crew/relics/consumables/enemies, override energy and hand size, and control the seed.
+- **Battle:** play one full encounter, inspect all piles and intents, use consumables, restart with the same or a new seed, copy serialized state, and read a chronological event log.
+- **Content Studio:** create, edit, clone, archive, or delete definitions. Common fields are friendly inputs; Advanced JSON exposes the complete data-driven definition. Every save is Zod-validated with field-level issue paths.
+- **Experiments:** save immutable snapshots, run or load an old snapshot, duplicate it against latest definitions, export/import JSON, and browse playtest outcomes and notes.
+
+## Architecture
+
+The project deliberately separates three concerns.
+
+### Pure battle engine
+
+`lib/engine.ts` contains serializable, deterministic TypeScript state transitions. It has no React, database, DOM, timers, or animation dependencies. `initializeBattle`, `playCard`, `endTurn`, `useConsumable`, and the developer state transitions return new state rather than mutating the caller. Seeded xorshift32 shuffle makes the same snapshot and seed reproduce the same opening order and enemy loops.
+
+### Content and persistence
+
+The same libSQL connection layer supports a local SQLite file during development and a durable Turso database in Vercel. Drizzle tables are in `db/schema.ts`, the checked-in migration is in `drizzle/`, and definitions store flexible validated JSON. Zod schemas in `lib/validation.ts` protect all API/import/database boundaries. Multi-definition seed/reset operations use transactions in both modes.
+
+Saved configurations embed complete copies of the player, every deck card, crew, relic, consumable, enemy, rules, and seed. Stable source IDs are retained separately. Editing live content can therefore never rewrite an old experiment. “Duplicate latest” uses those source IDs to build a new editable setup against current definitions.
+
+### User interface
+
+The Next.js App Router renders the shell and local data; `components/lab-app.tsx` handles transient browser battle state. Route handlers under `app/api/` persist definitions, immutable configurations, and playtests. CSS is intentionally plain and centralized for fast visual iteration.
+
+## Battle rules
+
+- Player block expires at the beginning of the next player turn. Enemy block expires immediately before that enemy acts.
+- Strength persists for the battle. Positive Strength adds flat damage to each player damage effect.
+- Weak reduces outgoing attack damage to 75%, rounded down. Vulnerable increases incoming damage to 150%, rounded down.
+- Weak and Vulnerable each lose one stack at that character's turn end.
+- Card effects resolve strictly in array order.
+- Played cards go to discard unless `exhaust` is true. Unplayable cards remain in hand until end-turn discard.
+- When draw is empty, discard is deterministically reshuffled before the next draw.
+- Enemy phase changes use the first matching ascending HP threshold and replace the normal action loop.
+
+## Supported data registry
+
+Card/effect definitions support:
+
+| Effect | Important fields |
+| --- | --- |
+| `damage` | `amount`, optional `target`, `resourceMultiplier`, `consumeResource` |
+| `block` | `amount`, optional `target` |
+| `draw` | `amount` |
+| `energy` | `amount` |
+| `heal` / `loseHp` | `amount`, optional `target` |
+| `applyStatus` | `status`, `amount`, `target` |
+| `addStatusCard` | `cardId`, `amount`, optional `destination` |
+| `resource` | `resource`, `amount`, optional `mode` (`add` or `set`) |
+| `conditional` | typed `condition`, ordered `then`, optional `else` |
+
+Conditions currently include `resourceAtLeast`, `targetHpBelow`, and `cardHasTag`. Statuses are `strength`, `weak`, and `vulnerable`.
+
+Crew, relics, and optional ship passives use the triggers `battleStart`, `turnStart`, `cardPlayed`, `enemyDefeated`, `endTurn`, and `battleWon`. Crew may additionally declare tag-based damage/block modifiers. Enemies support `attack`, `block`, `attackBlock`, `applyStatus`, and `addStatusCard`, plus HP-threshold phases.
+
+## Adding a new effect type
+
+1. Add its discriminated TypeScript shape to `Effect` in `lib/types.ts`.
+2. Add the matching Zod branch to `effectSchema` in `lib/validation.ts`. This is what protects Advanced JSON and imports.
+3. Add the transition behavior to `applyEffects` in `lib/engine.ts`. Keep it pure and add a descriptive log entry.
+4. Add focused happy-path and boundary tests in `tests/engine.test.ts`.
+5. Add a seeded or Studio-authored definition demonstrating the effect if designers need a concrete example.
+
+This registry is intentionally constrained; do not add an unrestricted scripting language.
+
+## Database commands
+
+```bash
+npm run db:generate   # generate Drizzle SQL after schema changes
+npm run db:setup      # migrate and seed the configured database
+npm run db:migrate    # apply checked-in migration, preserving data
+npm run db:seed       # add any missing seed definitions
+```
+
+Destructive reset is guarded and refuses to run without the exact confirmation flag:
+
+```bash
+npm run db:reset -- --confirm-destroy-local-data
+```
+
+That command permanently deletes all definitions, configurations, and playtests in whichever database is configured, then restores seed content. Back up the local file or Turso database first if needed.
+
+Set `DATABASE_URL` to an alternate local file URL to isolate a database, for example `DATABASE_URL=file:data/scratch.db npm run db:migrate`. `TURSO_DATABASE_URL` takes precedence when present.
+
+## Turso and Vercel
+
+Copy `.env.example` to `.env.local`, then add the URL and token from a Turso database:
+
+```bash
+TURSO_DATABASE_URL=libsql://your-database-your-org.turso.io
+TURSO_AUTH_TOKEN=your-database-token
+```
+
+Both values are required together. Do not commit `.env.local`; it is ignored by Git. Once configured, initialize the remote database from this project:
+
+```bash
+npm run db:setup
+```
+
+The output will identify the target as `Turso`. The command is safe to rerun: migrations use `IF NOT EXISTS` and seed records use conflict-ignore behavior.
+
+For Vercel, import the repository as a Next.js project and add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` under Project Settings → Environment Variables. Add them to Production and Preview if both deployment types should use the same database. The standard `npm run build` command is sufficient; database setup remains an explicit operation and is not run during every deployment.
+
+The hosted application currently has no authentication. Anyone who can reach its URL can edit or delete content, so keep the deployment private or add an authentication layer before sharing it broadly.
+
+## Tests
+
+```bash
+npm test             # 13 focused deterministic engine and persistence tests
+npm run test:e2e     # Playwright happy path on an isolated data/e2e.db
+npm run build        # production compile and type check
+```
+
+The unit suite covers seeded shuffle, draw/discard reshuffle, energy validation, damage/block, statuses, ordered effects, triggers, enemy intent loops, consumables, victory/defeat, configuration round trips, immutable snapshots after live edits, and import rejection without writes.
+
+The browser test clones a card, adds it to a configuration, starts and completes an encounter, saves notes/rating, and reloads the saved configuration. Install its local browser once if needed with `npx playwright install chromium`.

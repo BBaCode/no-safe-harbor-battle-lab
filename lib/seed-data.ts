@@ -1,0 +1,16 @@
+import type { Definition } from "./types";
+
+export const seedDefinitions: Definition[] = [
+  { id: "basic-attack", kind: "card", name: "Basic Attack", description: "Deal 6 damage.", cardType: "attack", cost: 1, tags: ["attack"], effects: [{ type: "damage", amount: 6 }] },
+  { id: "basic-defend", kind: "card", name: "Basic Defend", description: "Gain 5 block.", cardType: "skill", cost: 1, tags: ["defense"], effects: [{ type: "block", amount: 5 }] },
+  { id: "load-cannons", kind: "card", name: "Load Cannons", description: "Gain 2 Cannon Charge.", cardType: "skill", cost: 1, tags: ["cannon"], effects: [{ type: "resource", resource: "Cannon Charge", amount: 2 }] },
+  { id: "fire-cannons", kind: "card", name: "Fire Cannons", description: "Consume all Cannon Charge. Deal 4 damage per charge.", cardType: "attack", cost: 1, tags: ["attack", "cannon"], effects: [{ type: "damage", amount: 4, resourceMultiplier: "Cannon Charge", consumeResource: true }] },
+  { id: "tangled-rigging", kind: "card", name: "Tangled Rigging", description: "Unplayable. Lose 1 energy when drawn.", cardType: "status", cost: 0, tags: ["status"], effects: [], unplayable: true, onDraw: [{ type: "energy", amount: -1 }] },
+  { id: "cannon-ship", kind: "player", name: "Cannon Ship", description: "A sturdy test vessel built around stored cannon charges.", maxHp: 75, startingEnergy: 3, handSize: 5, startingDeck: { "basic-attack": 4, "basic-defend": 4, "load-cannons": 1, "fire-cannons": 1 }, startingResources: { "Cannon Charge": 2 } },
+  { id: "powder-savant", kind: "crew", name: "Powder Savant", description: "Cannon attacks deal +2 damage; defense cards grant 2 less block.", triggers: [], modifiers: [{ tag: "cannon", damage: 2 }, { tag: "defense", block: -2 }] },
+  { id: "harbor-exile", kind: "crew", name: "Harbor Exile", description: "Begin battle with 2 additional Cannon Charge.", triggers: [{ trigger: "battleStart", label: "Smuggled powder", effects: [{ type: "resource", resource: "Cannon Charge", amount: 2 }] }] },
+  { id: "brass-compass", kind: "relic", name: "Brass Compass", description: "Draw one additional card at the start of each turn.", triggers: [{ trigger: "turnStart", label: "Find the current", effects: [{ type: "draw", amount: 1 }] }] },
+  { id: "pitch-bomb", kind: "consumable", name: "Pitch Bomb", description: "Deal 12 damage and apply 1 Vulnerable. Consumed on use.", tags: ["bomb"], requiresTarget: true, effects: [{ type: "damage", amount: 12 }, { type: "applyStatus", status: "vulnerable", amount: 1, target: "enemy" }] },
+  { id: "dinghy-raider", kind: "enemy", name: "Dinghy Raider", description: "Alternates a quick strike and a defensive brace.", maxHp: 25, actions: [{ type: "attack", amount: 6, label: "Oar Jab" }, { type: "block", amount: 5, label: "Brace" }] },
+  { id: "tar-slinger", kind: "enemy", name: "Tar Slinger", description: "Weakens the crew, fouls the deck, then attacks.", maxHp: 30, actions: [{ type: "applyStatus", status: "weak", amount: 1, label: "Tar Spray" }, { type: "addStatusCard", cardId: "tangled-rigging", amount: 1, label: "Foul Rigging" }, { type: "attack", amount: 4, label: "Hook Slash" }], phases: [{ thresholdPercent: 40, label: "Desperate", actions: [{ type: "attackBlock", attack: 6, block: 3, label: "Desperate Guard" }, { type: "attack", amount: 8, label: "Wild Swing" }] }] },
+];
