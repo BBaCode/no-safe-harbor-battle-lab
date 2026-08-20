@@ -25,7 +25,7 @@ npm start
 
 - **Setup:** choose a ship, edit current/maximum HP, compose a deck with quantity steppers, select crew/relics/consumables/enemies, override energy and hand size, and control the seed.
 - **Battle:** play one full encounter, inspect all piles and intents, use consumables, restart with the same or a new seed, copy serialized state, and read a chronological event log.
-- **Content Studio:** create, edit, clone, archive, or delete definitions. Common fields are friendly inputs; Advanced JSON exposes the complete data-driven definition. Every save is Zod-validated with field-level issue paths.
+- **Content Studio:** create, edit, clone, archive, or delete definitions. Every supported field has a form control, including ordered effects, triggers, conditions, decks, resources, enemy action loops, and phases. The complete JSON definition remains visible as a live read-only reference. Every save is Zod-validated with field-level issue paths.
 - **Experiments:** save immutable snapshots, run or load an old snapshot, duplicate it against latest definitions, export/import JSON, and browse playtest outcomes and notes.
 
 ## Architecture
@@ -80,7 +80,7 @@ Crew, relics, and optional ship passives use the triggers `battleStart`, `turnSt
 ## Adding a new effect type
 
 1. Add its discriminated TypeScript shape to `Effect` in `lib/types.ts`.
-2. Add the matching Zod branch to `effectSchema` in `lib/validation.ts`. This is what protects Advanced JSON and imports.
+2. Add the matching Zod branch to `effectSchema` in `lib/validation.ts`. This protects content saves and imports.
 3. Add the transition behavior to `applyEffects` in `lib/engine.ts`. Keep it pure and add a descriptive log entry.
 4. Add focused happy-path and boundary tests in `tests/engine.test.ts`.
 5. Add a seeded or Studio-authored definition demonstrating the effect if designers need a concrete example.

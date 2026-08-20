@@ -5,7 +5,10 @@ test("authors a card, battles, records notes, and reloads the snapshot", async (
   await page.getByRole("button", { name: "Studio" }).click();
   const attack = page.locator("article").filter({ hasText: "Basic Attack" }).first();
   await attack.getByRole("button", { name: "Clone" }).click();
+  await expect(page.getByLabel("Read-only definition JSON")).toHaveAttribute("readonly", "");
   await page.getByLabel("Name").fill("Test Broadside");
+  await page.getByLabel("Energy cost").fill("2");
+  await expect(page.getByLabel("Read-only definition JSON")).toHaveValue(/"cost": 2/);
   await page.getByRole("button", { name: "Validate & save" }).click();
   await expect(page.getByText("Test Broadside").first()).toBeVisible();
 
