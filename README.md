@@ -38,7 +38,7 @@ The project deliberately separates three concerns.
 
 ### Content and persistence
 
-The same libSQL connection layer supports a local SQLite file during development and a durable Turso database in Vercel. Drizzle tables are in `db/schema.ts`, the checked-in migration is in `drizzle/`, and definitions store flexible validated JSON. Zod schemas in `lib/validation.ts` protect all API/import/database boundaries. Multi-definition seed/reset operations use transactions in both modes.
+The same libSQL connection layer supports a local SQLite file during development and a durable Turso database in Railway. Drizzle tables are in `db/schema.ts`, the checked-in migration is in `drizzle/`, and definitions store flexible validated JSON. Zod schemas in `lib/validation.ts` protect all API/import/database boundaries. Multi-definition seed/reset operations use transactions in both modes.
 
 Saved configurations embed complete copies of the player, every deck card, crew, relic, consumable, enemy, rules, and seed. Stable source IDs are retained separately. Editing live content can therefore never rewrite an old experiment. “Duplicate latest” uses those source IDs to build a new editable setup against current definitions.
 
@@ -106,7 +106,7 @@ That command permanently deletes all definitions, configurations, and playtests 
 
 Set `DATABASE_URL` to an alternate local file URL to isolate a database, for example `DATABASE_URL=file:data/scratch.db npm run db:migrate`. `TURSO_DATABASE_URL` takes precedence when present.
 
-## Turso and Vercel
+## Turso and Railway
 
 Copy `.env.example` to `.env.local`, then add the URL and token from a Turso database:
 
@@ -123,7 +123,22 @@ npm run db:setup
 
 The output will identify the target as `Turso`. The command is safe to rerun: migrations use `IF NOT EXISTS` and seed records use conflict-ignore behavior.
 
-For Vercel, import the repository as a Next.js project and add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` under Project Settings → Environment Variables. Add them to Production and Preview if both deployment types should use the same database. The standard `npm run build` command is sufficient; database setup remains an explicit operation and is not run during every deployment.
+Production is packaged as a standalone Next.js Docker image and deployed to Railway by `.github/workflows/deploy.yml`. Pull requests run lint, unit tests, and a production build. A push to `main`, or a manual run of the workflow, repeats those checks and deploys only after they pass. Railway runs the checked-in migration and idempotent seed step before switching traffic to the new release.
+
+### One-time Railway and GitHub setup
+
+1. In Railway, create a project and add an empty service. You do not need to connect the service directly to GitHub because GitHub Actions uploads each release.
+2. In the service's **Variables** tab, add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Keep these database credentials in Railway; the GitHub workflow does not need them.
+3. In the service's **Networking** settings, generate a public Railway domain.
+4. In the Railway project's **Settings → Tokens**, create a project token scoped to the production environment.
+5. In GitHub, open **Settings → Environments**, create an environment named `production`, and add:
+   - secret `RAILWAY_TOKEN`: the project token from the previous step;
+   - variable `RAILWAY_SERVICE`: the exact Railway service name or service ID.
+6. Push to `main` or run **Actions → Verify and deploy → Run workflow**. The first release may take a few minutes while Railway builds the image.
+
+If the Railway service is also connected directly to the GitHub repository, disable its Railway autodeploy setting so a push does not create two deployments. Once the Railway URL is working, the old Vercel project can be disconnected or removed; the existing Turso data remains unchanged.
+
+For routine work, another developer only needs GitHub write access: pull requests run verification, and merging to `main` deploys automatically. Give them Railway project access as well if they need to change runtime variables, inspect platform logs, or perform rollbacks. Protect `main` with required pull requests if production deployments should always be reviewed.
 
 The hosted application currently has no authentication. Anyone who can reach its URL can edit or delete content, so keep the deployment private or add an authentication layer before sharing it broadly.
 
