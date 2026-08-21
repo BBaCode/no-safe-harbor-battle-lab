@@ -128,7 +128,7 @@ Production is packaged as a standalone Next.js Docker image and deployed to Rail
 ### One-time Railway and GitHub setup
 
 1. In Railway, create a project and add an empty service. You do not need to connect the service directly to GitHub because GitHub Actions uploads each release.
-2. In the service's **Variables** tab, add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Keep these database credentials in Railway; the GitHub workflow does not need them.
+2. In the service's **Variables** tab, add `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, and the authentication variables documented below. Keep these runtime credentials in Railway; the GitHub workflow does not need them.
 3. In the service's **Networking** settings, generate a public Railway domain.
 4. In the Railway project's **Settings → Tokens**, create a project token scoped to the production environment.
 5. In GitHub, open **Settings → Environments**, create an environment named `production`, and add:
@@ -140,12 +140,38 @@ If the Railway service is also connected directly to the GitHub repository, disa
 
 For routine work, another developer only needs GitHub write access: pull requests run verification, and merging to `main` deploys automatically. Give them Railway project access as well if they need to change runtime variables, inspect platform logs, or perform rollbacks. Protect `main` with required pull requests if production deployments should always be reviewed.
 
-The hosted application currently has no authentication. Anyone who can reach its URL can edit or delete content, so keep the deployment private or add an authentication layer before sharing it broadly.
+### Production authentication
+
+The hosted application uses GitHub OAuth and only authorizes the immutable GitHub account IDs configured in `ALLOWED_GITHUB_IDS`. Browser requests redirect to GitHub sign-in, while unauthenticated API requests return `401`. API handlers verify authorization independently of the routing proxy, and `/api/health` remains public for Railway health checks.
+
+Create a GitHub OAuth App with these settings:
+
+```text
+Homepage URL:
+https://no-safe-harbor-battle-lab-production.up.railway.app
+
+Authorization callback URL:
+https://no-safe-harbor-battle-lab-production.up.railway.app/api/auth/callback/github
+```
+
+Add these variables to the Railway service:
+
+```bash
+GITHUB_ID=<OAuth app client ID>
+GITHUB_SECRET=<OAuth app client secret>
+NEXTAUTH_URL=https://no-safe-harbor-battle-lab-production.up.railway.app
+NEXTAUTH_SECRET=<output of: openssl rand -base64 32>
+ALLOWED_GITHUB_IDS=98423951,57928802
+```
+
+Do not put the OAuth client secret or `NEXTAUTH_SECRET` in GitHub Actions. They are runtime-only Railway variables. Removing an ID from `ALLOWED_GITHUB_IDS` revokes that account on its next request, even if it still has an unexpired session cookie.
+
+For local OAuth testing, create a second GitHub OAuth App whose homepage is `http://localhost:3000` and callback is `http://localhost:3000/api/auth/callback/github`, then copy `.env.example` to `.env.local` and fill in its credentials. GitHub OAuth Apps support only one callback URL.
 
 ## Tests
 
 ```bash
-npm test             # 13 focused deterministic engine and persistence tests
+npm test             # 15 focused engine, persistence, and authorization tests
 npm run test:e2e     # Playwright happy path on an isolated data/e2e.db
 npm run build        # production compile and type check
 ```

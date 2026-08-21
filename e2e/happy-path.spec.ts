@@ -1,6 +1,23 @@
 import { expect, test } from "@playwright/test";
+import { encode } from "next-auth/jwt";
+import { e2eAuth } from "./auth-fixture";
 
-test("authors a card, battles, records notes, and reloads the snapshot", async ({ page }) => {
+test("authors a card, battles, records notes, and reloads the snapshot", async ({ context, page }) => {
+  const sessionToken = await encode({
+    secret: e2eAuth.secret,
+    token: { githubId: e2eAuth.githubId },
+    maxAge: 60 * 60,
+  });
+  await context.addCookies([
+    {
+      name: "next-auth.session-token",
+      value: sessionToken,
+      url: e2eAuth.baseUrl,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+
   await page.goto("/");
   await page.getByRole("button", { name: "Studio" }).click();
   const attack = page.locator("article").filter({ hasText: "Basic Attack" }).first();
